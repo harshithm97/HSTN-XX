@@ -1,0 +1,13 @@
+{
+  "name": "@hstn/device-sdk",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "dependencies": { "@hstn/protocol": "1.0.0", "ws": "^8.18.0" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test"
+  },
+  "devDependencies": { "@types/node": "^22.10.2", "@types/ws": "^8.5.13", "typescript": "^5.7.2" }
+}

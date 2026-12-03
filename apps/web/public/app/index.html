@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>HSTN-XX</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #090d14; color: #edf5ff; }
+    main { max-width: 920px; margin: auto; padding: 24px; }
+    .card { background: #111827; border: 1px solid #263448; border-radius: 16px; padding: 18px; margin: 12px 0; }
+    input, button, textarea, select { font: inherit; border-radius: 10px; padding: 12px; border: 1px solid #394861; }
+    input, textarea, select { width: 100%; box-sizing: border-box; background: #0c1320; color: white; }
+    button { cursor: pointer; background: #1c73ff; color: white; border: 0; }
+    button.secondary { background: #263448; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); }
+    #events { max-height: 420px; overflow: auto; }
+    .event { border-bottom: 1px solid #263448; padding: 10px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>HSTN-XX Companion</h1>
+  <p id="status">Disconnected</p>
+  <section class="grid">
+    <div class="card">
+      <h2>Room</h2>
+      <input id="joinCode" placeholder="Join code" maxlength="8" />
+      <button id="join">Join Room</button>
+      <button id="create" class="secondary">Create Room</button>
+      <div id="roomInfo"></div>
+    </div>
+    <div class="card">
+      <h2>Device</h2>
+      <input id="deviceName" value="Browser Device" />
+      <select id="deviceKind">
+        <option>glasses</option><option>phone</option><option>desktop</option><option>tablet</option><option>server</option><option>custom</option>
+      </select>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Command</h2>
+    <textarea id="payload" rows="3" placeholder='{"action":"open","target":"task"}'></textarea>
+    <div class="grid">
+      <button id="send">Send Command</button>
+      <button id="voice" class="secondary">Voice / Glasses Mic</button>
+    </div>
+  </section>
+  <section class="card"><h2>Live Flow</h2><div id="events"></div></section>
+</main>
+<script type="module">
+const state = { roomId: null, token: null, socket: null, sequence: 0, deviceId: crypto.randomUUID() };
+const $ = id => document.getElementById(id);
+function addEvent(value) { const el=document.createElement('div'); el.className='event'; el.textContent=JSON.stringify(value); $('events').prepend(el); }
+async function api(path, options={}) { const r=await fetch(path,{...options,headers:{'content-type':'application/json',...(options.headers||{})}}); if(!r.ok) throw new Error(await r.text()); return r.json(); }
+$('create').onclick=async()=>{ try { const room=await api('/api/rooms',{method:'POST'}); state.roomId=room.roomId; state.token=room.token; $('roomInfo').textContent=`Room ${room.joinCode}`; await connect(); } catch(e){ alert(e.message); } };
+$('join').onclick=async()=>{ try { const device={id:state.deviceId,name:$('deviceName').value,kind:$('deviceKind').value,publicKey:'browser-session'}; const room=await api('/api/rooms/join',{method:'POST',body:JSON.stringify({joinCode:$('joinCode').value,device})}); state.roomId=room.roomId; state.token=room.token; $('roomInfo').textContent=`Joined ${state.roomId}`; await connect(); } catch(e){ alert(e.message); } };
+async function connect(){ await loadHistory(); const wsUrl=new URL('/ws',location.href); wsUrl.protocol=wsUrl.protocol==='https:'?'wss':'ws'; wsUrl.searchParams.set('roomId',state.roomId); wsUrl.searchParams.set('token',state.token); wsUrl.searchParams.set('deviceId',state.deviceId); state.socket=new WebSocket(wsUrl); state.socket.onopen=()=>{$('status').textContent=`Connected to ${state.roomId}`}; state.socket.onmessage=e=>addEvent(JSON.parse(e.data)); state.socket.onclose=()=>{$('status').textContent='Disconnected'}; }
+async function loadHistory(){ const events=await api(`/api/rooms/${state.roomId}/events`,{headers:{'x-device-token':state.token}}); for(const e of events.reverse()) addEvent(e); }
+$('send').onclick=()=>{ let payload={}; try{payload=JSON.parse($('payload').value||'{}')}catch(e){alert('Invalid JSON');return} send('command',payload); };
+function send(type,payload){ if(!state.socket||state.socket.readyState!==WebSocket.OPEN)return alert('Join a room first'); const event={id:crypto.randomUUID(),roomId:state.roomId,senderId:state.deviceId,sequence:++state.sequence,timestamp:Date.now(),type,payload,signature:'browser-session'}; state.socket.send(JSON.stringify(event)); addEvent(event); }
+$('voice').onclick=()=>{ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SpeechRecognition)return alert('Speech recognition is not supported in this browser'); const recognition=new SpeechRecognition(); recognition.continuous=false; recognition.interimResults=false; recognition.onresult=e=>{const text=e.results[0][0].transcript;$('payload').value=JSON.stringify({action:'voice',text});send('transcript',{text});}; recognition.onerror=e=>alert(`Voice error: ${e.error}`); recognition.start(); };
+</script>
+</body>
+</html>

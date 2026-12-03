@@ -1,0 +1,14 @@
+services:
+  hstn:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    env_file:
+      - ../apps/server/.env
+    ports:
+      - "3000:3000"
+    volumes:
+      - hstn-data:/app/apps/server/data
+    restart: unless-stopped
+volumes:
+  hstn-data:
